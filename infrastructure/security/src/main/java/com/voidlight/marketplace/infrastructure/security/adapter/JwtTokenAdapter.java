@@ -1,16 +1,16 @@
-package com.voidlight.marketplace.infrastructure.security;
+package com.voidlight.marketplace.infrastructure.security.adapter;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Date;
+import java.util.List;
 import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.stereotype.Service;
+import org.springframework.stereotype.Component;
 
-import com.voidlight.marketplace.application.auth.JwtService;
-import com.voidlight.marketplace.domain.user.User;
+import com.voidlight.marketplace.application.auth.ports.TokenProvider;
 
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
@@ -19,8 +19,8 @@ import io.jsonwebtoken.security.Keys;
 
 import javax.crypto.SecretKey;
 
-@Service
-public class JwtServiceImpl implements JwtService {
+@Component
+public class JwtTokenAdapter implements TokenProvider {
 
     @Value("${jwt.secret}")
     private String secret;
@@ -36,20 +36,24 @@ public class JwtServiceImpl implements JwtService {
     }
 
     @Override
-    public String generateAccessToken(User user) {
-        return buildToken(user, accessExp, "access");
+    public String generateAccessToken(String email, Object roles) {
+        return buildToken(email, roles, accessExp, "access");
     }
 
     @Override
-    public String generateRefreshToken(User user) {
-        return buildToken(user, refreshExp, "refresh");
+    public String generateRefreshToken(String email, Object roles) {
+        return buildToken(email, roles, refreshExp, "refresh");
     }
 
-    private String buildToken(User user, long minutes, String type) {
+    private String buildToken(String email, Object roles, long minutes, String type) {
         Instant now = Instant.now();
+        @SuppressWarnings("unchecked")
+        List<String> roleList = ((Iterable<?>) roles).iterator().hasNext() 
+            ? ((Iterable<Object>) roles).stream().map(Object::toString).collect(Collectors.toList())
+            : List.of();
         return Jwts.builder()
-                .setSubject(user.getEmail())
-                .claim("roles", user.getRoles().stream().map(Enum::name).collect(Collectors.toList()))
+                .setSubject(email)
+                .claim("roles", roleList)
                 .claim("type", type)
                 .setIssuedAt(Date.from(now))
                 .setExpiration(Date.from(now.plus(minutes, ChronoUnit.MINUTES)))
@@ -63,11 +67,11 @@ public class JwtServiceImpl implements JwtService {
     }
 
     @Override
-    public boolean isTokenValid(String token, User user) {
+    public boolean isTokenValid(String token, String email) {
         Claims claims = parseClaims(token);
-        String email = claims.getSubject();
+        String tokenEmail = claims.getSubject();
         Date expiration = claims.getExpiration();
-        return email.equals(user.getEmail()) && expiration.after(new Date());
+        return tokenEmail.equals(email) && expiration.after(new Date());
     }
 
     @Override

@@ -7,18 +7,18 @@ import java.util.stream.Collectors;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 
-import com.voidlight.marketplace.domain.user.Role;
-import com.voidlight.marketplace.domain.user.User;
+import com.voidlight.marketplace.auth.domain.Role;
+import com.voidlight.marketplace.auth.domain.AuthUser;
 import com.voidlight.marketplace.infrastructure.persistence.user.UserEntity;
 
 @Mapper(componentModel = "spring")
 public interface UserMapper {
 
-    @Mapping(target = "roles", expression = "java(toRolesString(user.getRoles()))")
-    UserEntity toEntity(User user);
+    @Mapping(target = "roles", expression = "java(toRolesString(user.roles()))")
+    UserEntity toEntity(AuthUser user);
 
     @Mapping(target = "roles", expression = "java(toRoleSet(entity.getRoles()))")
-    User toDomain(UserEntity entity);
+    AuthUser toDomain(UserEntity entity);
 
     default String toRolesString(Set<Role> roles) {
         return roles.stream().map(Enum::name).collect(Collectors.joining(","));
