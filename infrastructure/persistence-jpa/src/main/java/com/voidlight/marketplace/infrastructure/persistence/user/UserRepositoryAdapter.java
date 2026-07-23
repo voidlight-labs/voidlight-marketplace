@@ -5,33 +5,33 @@ import java.util.UUID;
 
 import org.springframework.stereotype.Component;
 
-import com.voidlight.marketplace.domain.user.User;
-import com.voidlight.marketplace.domain.user.UserRepository;
+import com.voidlight.marketplace.auth.domain.AuthUser;
+import com.voidlight.marketplace.auth.domain.AuthRepository;
 import com.voidlight.marketplace.infrastructure.persistence.user.mapper.UserMapper;
 
 import lombok.RequiredArgsConstructor;
 
 @Component
 @RequiredArgsConstructor
-public class UserRepositoryAdapter implements UserRepository {
+public class UserRepositoryAdapter implements AuthRepository {
 
     private final UserJpaRepository jpaRepository;
     private final UserMapper mapper;
 
     @Override
-    public Optional<User> findByEmail(String email) {
+    public Optional<AuthUser> findByEmail(String email) {
         return jpaRepository.findByEmail(email).map(mapper::toDomain);
     }
 
     @Override
-    public User save(User user) {
+    public AuthUser save(AuthUser user) {
         UserEntity entity = mapper.toEntity(user);
         UserEntity saved = jpaRepository.save(entity);
         return mapper.toDomain(saved);
     }
 
     @Override
-    public Optional<User> findById(UUID id) {
+    public Optional<AuthUser> findById(UUID id) {
         return jpaRepository.findById(id).map(mapper::toDomain);
     }
 }

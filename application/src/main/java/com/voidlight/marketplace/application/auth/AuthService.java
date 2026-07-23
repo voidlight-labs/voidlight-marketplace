@@ -3,9 +3,9 @@ package com.voidlight.marketplace.application.auth;
 import java.time.Instant;
 import java.util.Set;
 import java.util.UUID;
+
 import org.springframework.security.authentication.BadCredentialsException;
 
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -13,9 +13,11 @@ import com.voidlight.marketplace.application.auth.dto.AuthResponse;
 import com.voidlight.marketplace.application.auth.dto.LoginRequest;
 import com.voidlight.marketplace.application.auth.dto.RefreshRequest;
 import com.voidlight.marketplace.application.auth.dto.RegisterRequest;
-import com.voidlight.marketplace.domain.user.Role;
-import com.voidlight.marketplace.domain.user.User;
-import com.voidlight.marketplace.domain.user.UserRepository;
+import com.voidlight.marketplace.application.auth.ports.PasswordEncoder;
+import com.voidlight.marketplace.application.auth.ports.TokenProvider;
+import com.voidlight.marketplace.auth.domain.AuthRepository;
+import com.voidlight.marketplace.auth.domain.AuthUser;
+import com.voidlight.marketplace.auth.domain.Role;
 
 import lombok.RequiredArgsConstructor;
 
@@ -23,48 +25,47 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class AuthService {
 
-    private final UserRepository userRepository;
+    private final AuthRepository authRepository;
     private final PasswordEncoder passwordEncoder;
-    private final JwtService jwtService;
+    private final TokenProvider tokenProvider;
 
     @Transactional
     public AuthResponse register(RegisterRequest request) {
-        userRepository.findByEmail(request.email()).ifPresent(u -> {
+        authRepository.findByEmail(request.email()).ifPresent(u -> {
             throw new IllegalArgumentException("Email already registered");
         });
-        User user = User.builder()
-                .id(UUID.randomUUID())
-                .email(request.email())
-                .passwordHash(passwordEncoder.encode(request.password()))
-                .roles(Set.of(Role.CUSTOMER))
-                .createdAt(Instant.now())
-                .build();
-        userRepository.save(user);
-        String access = jwtService.generateAccessToken(user);
-        String refresh = jwtService.generateRefreshToken(user);
+        AuthUser user = new AuthUser(
+                UUID.randomUUID(),
+                request.email(),
+                passwordEncoder.encode(request.password()),
+                Set.of(Role.CUSTOMER)
+        );
+        authRepository.save(user);
+        String access = tokenProvider.generateAccessToken(user.email(), user.roles());
+        String refresh = tokenProvider.generateRefreshToken(user.email(), user.roles());
         return new AuthResponse(access, refresh);
     }
 
     public AuthResponse login(LoginRequest request) {
-        User user = userRepository.findByEmail(request.email())
+        AuthUser user = authRepository.findByEmail(request.email())
                 .orElseThrow(() -> new BadCredentialsException("Bad credentials"));
-        if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
+        if (!passwordEncoder.matches(request.password(), user.passwordHash())) {
             throw new BadCredentialsException("Bad credentials");
         }
-        String access = jwtService.generateAccessToken(user);
-        String refresh = jwtService.generateRefreshToken(user);
+        String access = tokenProvider.generateAccessToken(user.email(), user.roles());
+        String refresh = tokenProvider.generateRefreshToken(user.email(), user.roles());
         return new AuthResponse(access, refresh);
     }
 
     public AuthResponse refresh(RefreshRequest request) {
-        String email = jwtService.extractEmail(request.refreshToken());
-        User user = userRepository.findByEmail(email)
+        String email = tokenProvider.extractEmail(request.refreshToken());
+        AuthUser user = authRepository.findByEmail(email)
                 .orElseThrow(() -> new BadCredentialsException("Bad credentials"));
-        if (!jwtService.isTokenValid(request.refreshToken(), user) || !jwtService.isRefreshToken(request.refreshToken())) {
+        if (!tokenProvider.isTokenValid(request.refreshToken(), email) || !tokenProvider.isRefreshToken(request.refreshToken())) {
             throw new IllegalArgumentException("Invalid token");
         }
-        String access = jwtService.generateAccessToken(user);
-        String refresh = jwtService.generateRefreshToken(user);
+        String access = tokenProvider.generateAccessToken(user.email(), user.roles());
+        String refresh = tokenProvider.generateRefreshToken(user.email(), user.roles());
         return new AuthResponse(access, refresh);
     }
 }
